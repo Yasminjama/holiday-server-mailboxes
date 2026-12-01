@@ -2,7 +2,7 @@
   "title": "MF Mailboxes 🎄",
   "description": "Leave a holiday note in a friend's mailbox. Anonymous or signed, no login needed.",
   "openGraph": {
-    "image": "/og-image.png"
+    "image": "https://mf-holiday-mailboxes.vercel.app/og-image.png"
   },
   "customScripts": {
     "headEnd": "<meta name=\"theme-color\" content=\"#1f4d3a\" /><meta property=\"og:type\" content=\"website\" /><meta property=\"og:site_name\" content=\"MF's holiday post\" />"
