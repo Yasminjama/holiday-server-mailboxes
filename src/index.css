@@ -961,6 +961,8 @@
   font-size: 1.18rem;
   font-weight: 600;
   line-height: 1.2;
+  overflow-wrap: anywhere;
+  white-space: pre-line; /* keep the writer's line breaks */
 }
 
 .note-card footer {
@@ -1893,4 +1895,32 @@
   .notes-stack {
     align-items: start;
   }
+}
+
+/* ---------------------------------------------------------------------------
+   Long notes: show 7 lines, then "Show more"
+   --------------------------------------------------------------------------- */
+
+.note-text.clamped {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 7;
+  line-clamp: 7;
+}
+
+.show-more {
+  margin-top: 6px;
+  padding: 0;
+  color: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  opacity: 0.8;
+  background: none;
+}
+
+.show-more:hover {
+  opacity: 1;
 }

@@ -1,4 +1,4 @@
-import { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
+import { FormEvent, ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./supabase";
 
 type MailboxState = "empty" | "mail" | "written";
@@ -33,6 +33,13 @@ type MessageRecord = {
 
 const MESSAGE_COLUMNS = "id, text, from_name, tone, created_at, parent_id";
 const REPLY_MAX_LENGTH = 200;
+const NOTE_MAX_WORDS = 200;
+const NOTE_MAX_CHARACTERS = 1500; // safety cap, 200 normal words fit easily
+
+function countWords(text: string) {
+  const trimmed = text.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+}
 const WRITTEN_STORAGE_KEY = "mf-mailboxes-written";
 const SOUND_STORAGE_KEY = "mf-mailboxes-sound";
 
@@ -407,8 +414,25 @@ function NoteCard({
   const [sending, setSending] = useState(false);
   const [replyError, setReplyError] = useState("");
 
+  const [expanded, setExpanded] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
+  const textRef = useRef<HTMLParagraphElement>(null);
+
   const replyCount = replies.length;
   const repliesId = `replies-${note.id}`;
+
+  // Long notes are cut after 7 lines. Measure whether this one is cut, so
+  // "Show more" only appears when there is actually more to show.
+  useLayoutEffect(() => {
+    const element = textRef.current;
+    if (!element || expanded) return;
+    const check = () => setOverflowing(element.scrollHeight > element.clientHeight + 1);
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(element);
+    void document.fonts?.ready.then(check); // the handwriting font can change the height
+    return () => observer.disconnect();
+  }, [expanded, note.message]);
 
   function openReplyForm() {
     setWriting(true);
@@ -443,7 +467,14 @@ function NoteCard({
   return (
     <article className={`note-card note-${note.tone}`} style={{ "--note-index": index } as React.CSSProperties}>
       <span className="tape" />
-      <p>{note.message}</p>
+      <p className={expanded ? "note-text" : "note-text clamped"} ref={textRef}>
+        {note.message}
+      </p>
+      {overflowing && (
+        <button aria-expanded={expanded} className="show-more" onClick={() => setExpanded((current) => !current)} type="button">
+          {expanded ? "Show less" : "Show more"}
+        </button>
+      )}
       <footer>
         <span>— {note.from}</span>
         <time>{note.date}</time>
@@ -620,6 +651,8 @@ function MailboxSheet({
   const [sendError, setSendError] = useState("");
   const [delivered, setDelivered] = useState(false);
   const [postcardColor, setPostcardColor] = useState<Tone>("cream");
+  const wordCount = countWords(message);
+  const tooManyWords = wordCount > NOTE_MAX_WORDS;
 
   useEffect(() => {
     let cancelled = false;
@@ -673,7 +706,7 @@ function MailboxSheet({
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     const text = message.trim();
-    if (!text || sending || delivered) return;
+    if (!text || sending || delivered || countWords(text) > NOTE_MAX_WORDS) return;
 
     setSending(true);
     setSendError("");
@@ -760,15 +793,15 @@ function MailboxSheet({
             <label>
               <span>Your message</span>
               <textarea
-                maxLength={300}
+                maxLength={NOTE_MAX_CHARACTERS}
                 onChange={(event) => setMessage(event.target.value)}
                 placeholder={`Write something kind for ${person.name}...`}
                 required
-                rows={4}
+                rows={5}
                 value={message}
               />
-              <small className={message.length > 270 ? "counter near-limit" : "counter"}>
-                {message.length} / 300
+              <small className={wordCount > NOTE_MAX_WORDS - 20 ? "counter near-limit" : "counter"}>
+                {wordCount} / {NOTE_MAX_WORDS} words
               </small>
             </label>
             <label>
@@ -818,12 +851,21 @@ function MailboxSheet({
                 ))}
               </div>
             </fieldset>
+            {tooManyWords && (
+              <p className="text-center text-sm font-semibold text-red-700" role="alert">
+                That’s {wordCount} words. Please keep it to {NOTE_MAX_WORDS} words.
+              </p>
+            )}
             {sendError && (
               <p className="text-center text-sm font-semibold text-red-700" role="alert">
                 {sendError}
               </p>
             )}
-            <button className="send-button" disabled={!message.trim() || delivered || sending} type="submit">
+            <button
+              className="send-button"
+              disabled={!message.trim() || tooManyWords || delivered || sending}
+              type="submit"
+            >
               <EnvelopeIcon />
               {sending ? "Sending…" : `Send to ${person.name}`}
             </button>

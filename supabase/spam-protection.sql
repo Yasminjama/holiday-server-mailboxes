@@ -10,12 +10,13 @@ begin;
 -- C. Content rules
 -- ---------------------------------------------------------------------------
 
--- Text must contain something other than spaces, and be at most 300 characters.
+-- Text must contain something other than spaces, and be at most 1500 characters
+-- (the real limit is 200 words, see note-length.sql).
 -- "not valid" = only new notes are checked, existing notes are left alone.
 alter table public.messages drop constraint if exists messages_text_not_blank;
 alter table public.messages
   add constraint messages_text_not_blank
-  check (char_length(btrim(text)) between 1 and 300) not valid;
+  check (char_length(btrim(text)) between 1 and 1500) not valid;
 
 -- "From" name: at most 40 characters (same as the form).
 alter table public.messages drop constraint if exists messages_from_name_length;
