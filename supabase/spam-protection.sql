@@ -1,8 +1,8 @@
 -- Spam protection for MF Mailboxes (options A + C)
 -- Run once in Supabase: SQL Editor -> New query -> paste everything -> Run.
 -- Safe to run again: it replaces its own rules instead of duplicating them.
--- NOTE: replies.sql updates the spam check. If you run this file again later,
--- run replies.sql again afterwards too.
+-- NOTE: replies.sql and chimney.sql update the spam check. If you run this file again later,
+-- run replies.sql and then chimney.sql again afterwards too.
 
 begin;
 

@@ -33,6 +33,8 @@ type MessageRecord = {
 
 const MESSAGE_COLUMNS = "id, text, from_name, tone, created_at, parent_id";
 const REPLY_MAX_LENGTH = 200;
+// "Up the Chimney": notes for no one in particular (saved with an empty person_id).
+const CHIMNEY_ID = "chimney";
 const NOTE_MAX_WORDS = 200;
 const NOTE_MAX_CHARACTERS = 1500; // safety cap, 200 normal words fit easily
 
@@ -146,8 +148,9 @@ async function fetchMailboxes() {
       .order("id")
       .range(start, start + pageSize - 1);
     if (error) throw error;
-    for (const row of (data ?? []) as { person_id: string }[]) {
-      counts[row.person_id] = (counts[row.person_id] ?? 0) + 1;
+    for (const row of (data ?? []) as { person_id: string | null }[]) {
+      const key = row.person_id ?? CHIMNEY_ID; // no mailbox = a chimney note
+      counts[key] = (counts[key] ?? 0) + 1;
     }
     if (!data || data.length < pageSize) break;
   }
@@ -324,6 +327,43 @@ function MailboxIllustration({
         </span>
       )}
     </div>
+  );
+}
+
+function ChimneyIllustration({ large = false }: { large?: boolean }) {
+  return (
+    <div className={`mailbox-art chimney-art ${large ? "mailbox-large" : ""}`} aria-hidden="true">
+      <svg fill="none" viewBox="0 0 100 88">
+        {/* smoke */}
+        <circle className="chimney-smoke" cx="58" cy="15" fill="#FFF6E5" opacity=".55" r="6" />
+        <circle className="chimney-smoke chimney-smoke-2" cx="67" cy="7" fill="#FFF6E5" opacity=".4" r="4.5" />
+        {/* chimney body */}
+        <path d="M30 34h40v50H30Z" fill="#A8432F" stroke="#6E2A1E" strokeLinejoin="round" strokeWidth="3" />
+        <path d="M50 34v12M40 46v12M60 46v12M50 58v12M40 70v12M60 70v12M31 46h38M31 58h38M31 70h38" stroke="#6E2A1E" strokeLinecap="round" strokeWidth="2" opacity=".6" />
+        {/* cap */}
+        <path d="M24 26h52v10H24Z" fill="#8C3A28" stroke="#6E2A1E" strokeLinejoin="round" strokeWidth="3" />
+        {/* snow */}
+        <path d="M23 26c6-4 11 0 16-3 5-3 9-2 13 1 5 2 9-1 14-2 5 0 8 2 11 4" stroke="#FFF6E5" strokeLinecap="round" strokeLinejoin="round" strokeWidth="7" />
+      </svg>
+    </div>
+  );
+}
+
+function ChimneyCard({ count, onClick }: { count: number; onClick: () => void }) {
+  return (
+    <button className="chimney-card" onClick={onClick} type="button">
+      <ChimneyIllustration />
+      <span className="name-tag">
+        <strong>Up the Chimney</strong>
+        <small>
+          Not for anyone in particular? Toss a note up for everyone.
+          {count > 0 && ` ${count} ${count === 1 ? "note" : "notes"} so far.`}
+        </small>
+      </span>
+      <span className="row-chevron">
+        <ChevronIcon />
+      </span>
+    </button>
   );
 }
 
@@ -653,13 +693,14 @@ function MailboxSheet({
   const [postcardColor, setPostcardColor] = useState<Tone>("cream");
   const wordCount = countWords(message);
   const tooManyWords = wordCount > NOTE_MAX_WORDS;
+  const isChimney = person.id === CHIMNEY_ID;
+  // Chimney notes are saved without a mailbox (empty person_id).
+  const targetPersonId = isChimney ? null : person.id;
 
   useEffect(() => {
     let cancelled = false;
-    supabase
-      .from("messages")
-      .select(MESSAGE_COLUMNS)
-      .eq("person_id", person.id)
+    const query = supabase.from("messages").select(MESSAGE_COLUMNS);
+    (isChimney ? query.is("person_id", null) : query.eq("person_id", person.id))
       .order("created_at", { ascending: false })
       .then(({ data, error }) => {
         if (cancelled) return;
@@ -680,13 +721,13 @@ function MailboxSheet({
     return () => {
       cancelled = true;
     };
-  }, [person.id]);
+  }, [person.id, isChimney]);
 
   async function handleReply(parentId: string, text: string, fromName: string) {
     const { data, error } = await supabase
       .from("messages")
       .insert({
-        person_id: person.id,
+        person_id: targetPersonId,
         parent_id: parentId,
         text,
         from_name: fromName || null,
@@ -713,7 +754,7 @@ function MailboxSheet({
     const { data, error } = await supabase
       .from("messages")
       .insert({
-        person_id: person.id,
+        person_id: targetPersonId,
         text,
         from_name: from.trim() || null,
         tone: postcardColor,
@@ -742,7 +783,12 @@ function MailboxSheet({
   }
 
   return (
-    <div className="sheet-layer" role="dialog" aria-label={`${person.name}'s mailbox`} aria-modal="true">
+    <div
+      className="sheet-layer"
+      role="dialog"
+      aria-label={isChimney ? "Up the Chimney" : `${person.name}'s mailbox`}
+      aria-modal="true"
+    >
       <button aria-label="Close mailbox" className="sheet-backdrop" onClick={onClose} type="button" />
       <section className="mailbox-sheet">
         <div className="sheet-handle" />
@@ -752,12 +798,25 @@ function MailboxSheet({
 
         <div className="sheet-scroll">
           <header className="sheet-header">
-            <div>
-              <p className="eyebrow">You’ve opened</p>
-              <h2>{person.name}’s Mailbox</h2>
-              <span>Leave a little holiday cheer</span>
-            </div>
-            <MailboxIllustration count={person.count} large state={person.state} />
+            {isChimney ? (
+              <>
+                <div>
+                  <p className="eyebrow">You’ve climbed up to</p>
+                  <h2>The Chimney</h2>
+                  <span>Notes for no one in particular, read by everyone</span>
+                </div>
+                <ChimneyIllustration large />
+              </>
+            ) : (
+              <>
+                <div>
+                  <p className="eyebrow">You’ve opened</p>
+                  <h2>{person.name}’s Mailbox</h2>
+                  <span>Leave a little holiday cheer</span>
+                </div>
+                <MailboxIllustration count={person.count} large state={person.state} />
+              </>
+            )}
           </header>
 
           <div className="notes-heading">
@@ -765,7 +824,11 @@ function MailboxSheet({
             <span>Newest first</span>
           </div>
           <div className="notes-stack">
-            {notesStatus === "loading" && <p className="py-4 text-center text-sm opacity-70">Opening the mailbox…</p>}
+            {notesStatus === "loading" && (
+              <p className="py-4 text-center text-sm opacity-70">
+                {isChimney ? "Peeking up the chimney…" : "Opening the mailbox…"}
+              </p>
+            )}
             {notesStatus === "error" && (
               <p className="py-4 text-center text-sm opacity-70" role="alert">
                 Could not load the notes. Please refresh the page.
@@ -795,7 +858,9 @@ function MailboxSheet({
               <textarea
                 maxLength={NOTE_MAX_CHARACTERS}
                 onChange={(event) => setMessage(event.target.value)}
-                placeholder={`Write something kind for ${person.name}...`}
+                placeholder={
+                  isChimney ? "Write something for everyone on the server..." : `Write something kind for ${person.name}...`
+                }
                 required
                 rows={5}
                 value={message}
@@ -867,7 +932,7 @@ function MailboxSheet({
               type="submit"
             >
               <EnvelopeIcon />
-              {sending ? "Sending…" : `Send to ${person.name}`}
+              {sending ? "Sending…" : isChimney ? "Send up the chimney" : `Send to ${person.name}`}
             </button>
           </form>
         </div>
@@ -882,9 +947,19 @@ function MailboxSheet({
             <div className="delivery-mail">
               <EnvelopeIcon />
             </div>
-            <MailboxIllustration large state="mail" />
-            <h3>Delivered!</h3>
-            <p>Your note is tucked safely inside.</p>
+            {isChimney ? (
+              <>
+                <ChimneyIllustration large />
+                <h3>Up it goes!</h3>
+                <p>Your note floated up the chimney for everyone to read.</p>
+              </>
+            ) : (
+              <>
+                <MailboxIllustration large state="mail" />
+                <h3>Delivered!</h3>
+                <p>Your note is tucked safely inside.</p>
+              </>
+            )}
           </div>
         )}
       </section>
@@ -975,7 +1050,11 @@ export default function App() {
 
   const writtenCount = people.filter((person) => person.state === "written").length;
   const allWritten = people.length > 0 && writtenCount === people.length;
-  const selected = people.find((person) => person.id === selectedId) ?? null;
+  const chimneyCount = counts[CHIMNEY_ID] ?? 0;
+  const selected: Person | null =
+    selectedId === CHIMNEY_ID
+      ? { id: CHIMNEY_ID, name: "The Chimney", state: "empty", count: chimneyCount || undefined }
+      : (people.find((person) => person.id === selectedId) ?? null);
 
   const visiblePeople = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -997,6 +1076,9 @@ export default function App() {
 
   function handleSent(personId: string) {
     setCounts((current) => ({ ...current, [personId]: (current[personId] ?? 0) + 1 }));
+
+    // Chimney notes don't give a checkmark and don't count towards "written to everyone".
+    if (personId === CHIMNEY_ID) return;
 
     const next = new Set(writtenIds);
     next.add(personId);
@@ -1110,6 +1192,10 @@ export default function App() {
                 Surprise me
               </button>
             </div>
+          )}
+
+          {status === "ready" && !query && !onlyUnwritten && (
+            <ChimneyCard count={chimneyCount} onClick={() => setSelectedId(CHIMNEY_ID)} />
           )}
 
           {status === "loading" ? (

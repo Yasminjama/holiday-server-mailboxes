@@ -1,6 +1,7 @@
 -- Replies (threads) for MF Mailboxes
 -- Run once in Supabase: SQL Editor -> New query -> paste everything -> Run.
 -- Run this AFTER schema.sql and spam-protection.sql. Safe to run again.
+-- NOTE: chimney.sql updates the spam check again. If you run this file later, run chimney.sql afterwards too.
 
 begin;
 
