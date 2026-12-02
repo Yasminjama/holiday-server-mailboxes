@@ -339,7 +339,7 @@ function ActivityPanel({
       <section aria-label="Recent activity" className="activity-panel">
         <header>
           <h2>What’s new</h2>
-          <span>Who got a note, never what it says</span>
+          <span>Tap a line to open the mailbox</span>
         </header>
         {events.length === 0 ? (
           <p className="activity-empty">Nothing yet. Be the first to write a note! 🎄</p>
