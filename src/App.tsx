@@ -35,6 +35,16 @@ const MESSAGE_COLUMNS = "id, text, from_name, tone, created_at, parent_id";
 const REPLY_MAX_LENGTH = 200;
 // "Up the Chimney": notes for no one in particular (saved with an empty person_id).
 const CHIMNEY_ID = "chimney";
+const FEED_SEEN_STORAGE_KEY = "mf-mailboxes-feed-seen";
+const FEED_REFRESH_MS = 60_000;
+
+// One line in the activity panel. It never contains the text of a note.
+type FeedEvent = {
+  id: string;
+  personId: string | null; // null = the chimney
+  isReply: boolean;
+  createdAt: string;
+};
 const NOTE_MAX_WORDS = 200;
 const NOTE_MAX_CHARACTERS = 1500; // safety cap, 200 normal words fit easily
 
@@ -158,6 +168,48 @@ async function fetchMailboxes() {
   return { people, counts };
 }
 
+// The latest activity (who got something, never what it says).
+async function fetchFeed(): Promise<FeedEvent[]> {
+  const { data, error } = await supabase
+    .from("messages")
+    .select("id, person_id, parent_id, created_at")
+    .order("created_at", { ascending: false })
+    .limit(25);
+  if (error) throw error;
+  return ((data ?? []) as { id: string; person_id: string | null; parent_id: string | null; created_at: string }[]).map(
+    (row) => ({ id: row.id, personId: row.person_id, isReply: row.parent_id !== null, createdAt: row.created_at }),
+  );
+}
+
+function timeAgo(isoDate: string): string {
+  const minutes = Math.floor((Date.now() - new Date(isoDate).getTime()) / 60000);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days} ${days === 1 ? "day" : "days"} ago`;
+  return new Date(isoDate).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function loadFeedSeenAt(): number {
+  try {
+    const saved = Number(localStorage.getItem(FEED_SEEN_STORAGE_KEY));
+    if (Number.isFinite(saved) && saved > 0) return saved;
+  } catch {
+    // Fall through: treat this as the first visit.
+  }
+  return Date.now(); // first visit: nothing counts as new yet
+}
+
+function saveFeedSeenAt(time: number) {
+  try {
+    localStorage.setItem(FEED_SEEN_STORAGE_KEY, String(time));
+  } catch {
+    // Not remembered, the panel still works for this visit.
+  }
+}
+
 function Icon({
   children,
   size = 20,
@@ -234,6 +286,86 @@ function SoundIcon({ on }: { on: boolean }) {
         <path d="m16 9.5 5 5m0-5-5 5" stroke="currentColor" strokeLinecap="round" strokeWidth="2" />
       )}
     </Icon>
+  );
+}
+
+function BellIcon() {
+  return (
+    <Icon size={19}>
+      <path
+        d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15L6 16.5Z"
+        fill="currentColor"
+        stroke="currentColor"
+        strokeLinejoin="round"
+        strokeWidth="1.5"
+      />
+      <path d="M10 20.5a2.2 2.2 0 0 0 4 0" stroke="currentColor" strokeLinecap="round" strokeWidth="2" />
+    </Icon>
+  );
+}
+
+function ActivityPanel({
+  events,
+  nameOf,
+  highlightAfter,
+  onOpen,
+  onClose,
+}: {
+  events: FeedEvent[];
+  nameOf: (personId: string) => string;
+  highlightAfter: number;
+  onOpen: (personId: string | null) => void;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  function describe(event: FeedEvent) {
+    if (event.personId === null) {
+      return event.isReply ? "Someone replied under a chimney note" : "A new note went up the chimney";
+    }
+    const name = nameOf(event.personId);
+    return event.isReply ? `${name}’s mailbox got a reply` : `${name} got a new note`;
+  }
+
+  return (
+    <>
+      <button aria-label="Close activity" className="activity-backdrop" onClick={onClose} type="button" />
+      <section aria-label="Recent activity" className="activity-panel">
+        <header>
+          <h2>What’s new</h2>
+          <span>Who got a note, never what it says</span>
+        </header>
+        {events.length === 0 ? (
+          <p className="activity-empty">Nothing yet. Be the first to write a note! 🎄</p>
+        ) : (
+          <ul>
+            {events.map((event) => (
+              <li key={event.id}>
+                <button
+                  className={new Date(event.createdAt).getTime() > highlightAfter ? "activity-item is-new" : "activity-item"}
+                  onClick={() => onOpen(event.personId)}
+                  type="button"
+                >
+                  <span aria-hidden="true" className="activity-icon">
+                    {event.personId === null ? "🔥" : event.isReply ? "💬" : "💌"}
+                  </span>
+                  <span className="activity-text">
+                    <strong>{describe(event)}</strong>
+                    <small>{timeAgo(event.createdAt)}</small>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </>
   );
 }
 
@@ -1014,6 +1146,48 @@ export default function App() {
   const [writtenIds, setWrittenIds] = useState<Set<string>>(loadWrittenIds);
   const [soundOn, setSoundOn] = useState(loadSoundOn);
   const [celebrating, setCelebrating] = useState(false);
+  const [feed, setFeed] = useState<FeedEvent[]>([]);
+  const [feedOpen, setFeedOpen] = useState(false);
+  const [feedSeenAt, setFeedSeenAt] = useState(loadFeedSeenAt);
+  const [highlightAfter, setHighlightAfter] = useState(0);
+
+  // The activity panel: load once, then refresh every minute while the page is visible.
+  useEffect(() => {
+    const load = () => {
+      if (document.hidden) return;
+      fetchFeed()
+        .then(setFeed)
+        .catch(() => {
+          // The panel is a bonus: if it fails, the rest of the site keeps working.
+        });
+    };
+    load();
+    const timer = window.setInterval(load, FEED_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const unseenCount = feed.filter((event) => new Date(event.createdAt).getTime() > feedSeenAt).length;
+
+  function openFeed() {
+    if (feedOpen) {
+      setFeedOpen(false);
+      return;
+    }
+    // Remember what was new before opening, so those lines can be highlighted.
+    setHighlightAfter(feedSeenAt);
+    const now = Date.now();
+    setFeedSeenAt(now);
+    saveFeedSeenAt(now);
+    setFeedOpen(true);
+    fetchFeed()
+      .then(setFeed)
+      .catch(() => {});
+  }
+
+  function openFromFeed(personId: string | null) {
+    setFeedOpen(false);
+    setSelectedId(personId ?? CHIMNEY_ID);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -1076,6 +1250,15 @@ export default function App() {
 
   function handleSent(personId: string) {
     setCounts((current) => ({ ...current, [personId]: (current[personId] ?? 0) + 1 }));
+    // Refresh the activity panel, and don't count your own note as "new" on the bell.
+    fetchFeed()
+      .then((events) => {
+        setFeed(events);
+        const now = Date.now();
+        setFeedSeenAt(now);
+        saveFeedSeenAt(now);
+      })
+      .catch(() => {});
 
     // Chimney notes don't give a checkmark and don't count towards "written to everyone".
     if (personId === CHIMNEY_ID) return;
@@ -1124,6 +1307,28 @@ export default function App() {
     <main className="app-shell">
       <Snowfall />
       <StringLights />
+
+      <button
+        aria-expanded={feedOpen}
+        aria-label={unseenCount > 0 ? `What’s new, ${unseenCount} new` : "What’s new"}
+        className="activity-toggle"
+        onClick={openFeed}
+        title="What’s new"
+        type="button"
+      >
+        <BellIcon />
+        {unseenCount > 0 && <span className="activity-badge">{unseenCount > 9 ? "9+" : unseenCount}</span>}
+      </button>
+
+      {feedOpen && (
+        <ActivityPanel
+          events={feed}
+          highlightAfter={highlightAfter}
+          nameOf={(personId) => records.find((record) => record.id === personId)?.name ?? "Someone"}
+          onClose={() => setFeedOpen(false)}
+          onOpen={openFromFeed}
+        />
+      )}
 
       <button
         aria-label={soundOn ? "Turn sound off" : "Turn sound on"}
