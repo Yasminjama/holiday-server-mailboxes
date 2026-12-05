@@ -1146,6 +1146,7 @@ export default function App() {
   const [writtenIds, setWrittenIds] = useState<Set<string>>(loadWrittenIds);
   const [soundOn, setSoundOn] = useState(loadSoundOn);
   const [celebrating, setCelebrating] = useState(false);
+  const lastSurpriseId = useRef<string | null>(null);
   const [feed, setFeed] = useState<FeedEvent[]>([]);
   const [feedOpen, setFeedOpen] = useState(false);
   const [feedSeenAt, setFeedSeenAt] = useState(loadFeedSeenAt);
@@ -1276,14 +1277,22 @@ export default function App() {
     }
   }
 
-  // Opens a random mailbox, preferring people you haven't written to who have the fewest notes.
+  // Opens a random mailbox among the people you haven't written to.
+  // Emptier mailboxes come up a bit more often, and never the same one twice in a row.
   function handleSurprise() {
     if (people.length === 0) return;
     const notWritten = people.filter((person) => person.state !== "written");
-    const candidates = notWritten.length > 0 ? notWritten : people;
-    const fewest = Math.min(...candidates.map((person) => person.count ?? 0));
-    const pool = candidates.filter((person) => (person.count ?? 0) === fewest);
-    setSelectedId(pool[Math.floor(Math.random() * pool.length)].id);
+    let candidates = notWritten.length > 0 ? notWritten : people;
+    if (candidates.length > 1) {
+      candidates = candidates.filter((person) => person.id !== lastSurpriseId.current);
+    }
+
+    const weights = candidates.map((person) => 1 / (1 + (person.count ?? 0)));
+    let ticket = Math.random() * weights.reduce((sum, weight) => sum + weight, 0);
+    const picked = candidates.find((_, index) => (ticket -= weights[index]) <= 0) ?? candidates[candidates.length - 1];
+
+    lastSurpriseId.current = picked.id;
+    setSelectedId(picked.id);
   }
 
   function toggleSound() {
