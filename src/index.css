@@ -2164,3 +2164,70 @@
     transform: none;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   "Closed" notice (see SITE_CLOSED in App.tsx)
+   --------------------------------------------------------------------------- */
+
+.closed-layer {
+  position: relative;
+  z-index: 5;
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 24px 16px;
+  background: rgba(10, 18, 36, 0.55);
+}
+
+.closed-card {
+  display: grid;
+  width: min(440px, 100%);
+  justify-items: center;
+  padding: 30px 26px 26px;
+  color: var(--ink);
+  text-align: center;
+  border: 2px solid rgba(255, 255, 255, 0.6);
+  border-radius: 24px;
+  background: var(--cream);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+  animation: toast-pop-in 260ms ease both;
+}
+
+.closed-card .eyebrow {
+  margin-top: 18px;
+  color: var(--red);
+}
+
+.closed-card h1 {
+  color: var(--green-dark);
+  font-family: "Mountains of Christmas", cursive;
+  font-size: clamp(2rem, 8vw, 2.8rem);
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+.closed-text {
+  margin-top: 12px;
+  color: #48564f;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.closed-card small {
+  margin-top: 18px;
+  color: #9a9a90;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+@keyframes toast-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

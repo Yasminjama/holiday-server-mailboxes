@@ -1136,6 +1136,32 @@ function Snowfall() {
   );
 }
 
+// ---------------------------------------------------------------------------
+// "Closed" notice. Set to true to show a full-screen "website down" message to
+// everyone. Visiting the site with ?open at the end of the address still opens
+// the real site (for you), e.g. https://mf-holiday-mailboxes.vercel.app/?open
+// ---------------------------------------------------------------------------
+const SITE_CLOSED = true;
+
+function ClosedNotice() {
+  return (
+    <main className="app-shell">
+      <Snowfall />
+      <div className="closed-layer">
+        <section aria-labelledby="closed-title" className="closed-card" role="alertdialog">
+          <Snowman />
+          <p className="eyebrow">Notice</p>
+          <h1 id="closed-title">Mailboxes closed</h1>
+          <p className="closed-text">
+            This website has been taken down due to inactivity. Thank you to everyone who sent a little holiday cheer. 🎄
+          </p>
+          <small>Error 503 · Service unavailable</small>
+        </section>
+      </div>
+    </main>
+  );
+}
+
 export default function App() {
   const [query, setQuery] = useState("");
   const [onlyUnwritten, setOnlyUnwritten] = useState(false);
@@ -1311,6 +1337,11 @@ export default function App() {
     : onlyUnwritten
       ? `${visiblePeople.length} left to write to`
       : "Choose a mailbox";
+
+  // Visitors see the closed notice, unless the address ends with ?open
+  if (SITE_CLOSED && !new URLSearchParams(window.location.search).has("open")) {
+    return <ClosedNotice />;
+  }
 
   return (
     <main className="app-shell">
