@@ -1141,7 +1141,7 @@ function Snowfall() {
 // everyone. Visiting the site with ?open at the end of the address still opens
 // the real site (for you), e.g. https://mf-holiday-mailboxes.vercel.app/?open
 // ---------------------------------------------------------------------------
-const SITE_CLOSED = true;
+const SITE_CLOSED = false;
 
 function ClosedNotice() {
   return (
