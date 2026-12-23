@@ -37,7 +37,7 @@ const REPLY_MAX_LENGTH = 200;
 const CHIMNEY_ID = "chimney";
 // Mailboxes are closed: notes can be read but not written. "Up the Chimney" stays open.
 // Set to false to reopen. Also run supabase/close-mailboxes.sql (or its undo) in Supabase.
-const MAILBOXES_CLOSED = true;
+const MAILBOXES_CLOSED = false;
 const FEED_SEEN_STORAGE_KEY = "mf-mailboxes-feed-seen";
 const FEED_REFRESH_MS = 60_000;
 
