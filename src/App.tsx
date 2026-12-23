@@ -1173,7 +1173,14 @@ function ClosingNotice({ onClose }: { onClose: () => void }) {
   return (
     <div className="notice-layer">
       <button aria-label="Close" className="notice-backdrop" onClick={onClose} type="button" />
-      <section aria-labelledby="closing-title" aria-modal="true" className="closed-card notice-card" role="dialog">
+      <section
+        aria-labelledby="closing-title"
+        aria-modal="true"
+        autoFocus
+        className="closed-card notice-card"
+        role="dialog"
+        tabIndex={-1}
+      >
         <Snowman />
         <p className="eyebrow">Happy holidays</p>
         <h2 id="closing-title">Thank you for joining in!</h2>
@@ -1184,7 +1191,7 @@ function ClosingNotice({ onClose }: { onClose: () => void }) {
           Notes are now closed, so no new ones can be sent to mailboxes. You can still open your mailbox and read
           everything you received. Up the Chimney stays open a little while longer.
         </p>
-        <button autoFocus className="notice-button" onClick={onClose} type="button">
+        <button className="notice-button" onClick={onClose} type="button">
           Read my notes
         </button>
       </section>

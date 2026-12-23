@@ -2329,3 +2329,8 @@
     margin-inline: 42px;
   }
 }
+
+/* The popup takes focus itself (for keyboard users), without a ring around the card. */
+.notice-card:focus {
+  outline: none;
+}
