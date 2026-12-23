@@ -35,6 +35,9 @@ const MESSAGE_COLUMNS = "id, text, from_name, tone, created_at, parent_id";
 const REPLY_MAX_LENGTH = 200;
 // "Up the Chimney": notes for no one in particular (saved with an empty person_id).
 const CHIMNEY_ID = "chimney";
+// Mailboxes are closed: notes can be read but not written. "Up the Chimney" stays open.
+// Set to false to reopen. Also run supabase/close-mailboxes.sql (or its undo) in Supabase.
+const MAILBOXES_CLOSED = true;
 const FEED_SEEN_STORAGE_KEY = "mf-mailboxes-feed-seen";
 const FEED_REFRESH_MS = 60_000;
 
@@ -572,11 +575,13 @@ function NoteCard({
   note,
   index,
   replies,
+  canReply,
   onReply,
 }: {
   note: Note;
   index: number;
   replies: Note[];
+  canReply: boolean;
   onReply: (parentId: string, text: string, from: string) => Promise<boolean>;
 }) {
   const [showReplies, setShowReplies] = useState(false);
@@ -686,7 +691,7 @@ function NoteCard({
           </ol>
         )}
 
-        {writing ? (
+        {!canReply ? null : writing ? (
           <form className="reply-form" onSubmit={handleReply}>
             <label>
               <span className="sr-only">Your reply</span>
@@ -826,6 +831,8 @@ function MailboxSheet({
   const wordCount = countWords(message);
   const tooManyWords = wordCount > NOTE_MAX_WORDS;
   const isChimney = person.id === CHIMNEY_ID;
+  // Closed mailboxes can be read but not written to (the chimney stays open).
+  const readOnly = MAILBOXES_CLOSED && !isChimney;
   // Chimney notes are saved without a mailbox (empty person_id).
   const targetPersonId = isChimney ? null : person.id;
 
@@ -944,7 +951,7 @@ function MailboxSheet({
                 <div>
                   <p className="eyebrow">You’ve opened</p>
                   <h2>{person.name}’s Mailbox</h2>
-                  <span>Leave a little holiday cheer</span>
+                  <span>{readOnly ? "Read the notes waiting for you" : "Leave a little holiday cheer"}</span>
                 </div>
                 <MailboxIllustration count={person.count} large state={person.state} />
               </>
@@ -967,19 +974,29 @@ function MailboxSheet({
               </p>
             )}
             {notesStatus === "ready" && notes.length === 0 && (
-              <p className="py-4 text-center text-sm opacity-70">No notes yet. Be the first!</p>
+              <p className="py-4 text-center text-sm opacity-70">
+                {readOnly ? "No notes in this mailbox." : "No notes yet. Be the first!"}
+              </p>
             )}
             {notes.map((note, index) => (
               <NoteCard
                 index={index}
                 key={note.id}
                 note={note}
+                canReply={!readOnly}
                 onReply={handleReply}
                 replies={replies[note.id] ?? []}
               />
             ))}
           </div>
 
+          {readOnly ? (
+            <div className="closed-form-note" role="status">
+              <span aria-hidden="true">🎄</span>
+              <strong>The mailboxes are now closed</strong>
+              <p>Thank you for taking part! You can still read every note here. Up the Chimney is still open.</p>
+            </div>
+          ) : (
           <form className="message-form" onSubmit={handleSubmit}>
             <div className="form-title">
               <EnvelopeIcon />
@@ -1067,6 +1084,7 @@ function MailboxSheet({
               {sending ? "Sending…" : isChimney ? "Send up the chimney" : `Send to ${person.name}`}
             </button>
           </form>
+          )}
         </div>
 
         {delivered && (
@@ -1143,6 +1161,37 @@ function Snowfall() {
 // ---------------------------------------------------------------------------
 const SITE_CLOSED = false;
 
+function ClosingNotice({ onClose }: { onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div className="notice-layer">
+      <button aria-label="Close" className="notice-backdrop" onClick={onClose} type="button" />
+      <section aria-labelledby="closing-title" aria-modal="true" className="closed-card notice-card" role="dialog">
+        <Snowman />
+        <p className="eyebrow">Happy holidays</p>
+        <h2 id="closing-title">Thank you for joining in!</h2>
+        <p className="closed-text">
+          That’s a wrap on this year’s mailboxes. Thank you to everyone who took part and shared a little holiday cheer. 🎄
+        </p>
+        <p className="closed-text">
+          Notes are now closed, so no new ones can be sent to mailboxes. You can still open your mailbox and read
+          everything you received. Up the Chimney stays open a little while longer.
+        </p>
+        <button autoFocus className="notice-button" onClick={onClose} type="button">
+          Read my notes
+        </button>
+      </section>
+    </div>
+  );
+}
+
 function ClosedNotice() {
   return (
     <main className="app-shell">
@@ -1172,6 +1221,12 @@ export default function App() {
   const [writtenIds, setWrittenIds] = useState<Set<string>>(loadWrittenIds);
   const [soundOn, setSoundOn] = useState(loadSoundOn);
   const [celebrating, setCelebrating] = useState(false);
+  // The thank-you popup shows on every page load while the mailboxes are closed.
+  const [noticeOpen, setNoticeOpen] = useState(MAILBOXES_CLOSED);
+
+  function closeNotice() {
+    setNoticeOpen(false);
+  }
   const lastSurpriseId = useRef<string | null>(null);
   const [feed, setFeed] = useState<FeedEvent[]>([]);
   const [feedOpen, setFeedOpen] = useState(false);
@@ -1388,7 +1443,11 @@ export default function App() {
             <span>✦</span> MF’s holiday post <span>✦</span>
           </p>
           <h1>MF Mailboxes</h1>
-          <p className="subtitle">Leave a note for someone this holiday season</p>
+          <p className="subtitle">
+            {MAILBOXES_CLOSED
+              ? "The mailboxes are closed, but you can still read your notes"
+              : "Leave a note for someone this holiday season"}
+          </p>
 
           <div className="search-wrap">
             <SearchBar onChange={setQuery} value={query} />
@@ -1421,7 +1480,7 @@ export default function App() {
             )}
           </div>
 
-          {status === "ready" && people.length > 0 && (
+          {status === "ready" && people.length > 0 && !MAILBOXES_CLOSED && (
             <div className="directory-tools">
               <button
                 aria-pressed={onlyUnwritten}
@@ -1491,6 +1550,8 @@ export default function App() {
       )}
 
       {celebrating && <Celebration />}
+
+      {noticeOpen && <ClosingNotice onClose={closeNotice} />}
     </main>
   );
 }

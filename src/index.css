@@ -2231,3 +2231,101 @@
     transform: none;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Mailboxes closed: thank-you popup and the read-only message in the sheet
+   --------------------------------------------------------------------------- */
+
+.notice-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  overflow-y: auto;
+  place-items: center;
+  padding: 24px 16px;
+}
+
+.notice-backdrop {
+  position: fixed;
+  inset: 0;
+  cursor: default;
+  background: rgba(10, 18, 36, 0.72);
+}
+
+.notice-card {
+  position: relative;
+  width: min(460px, 100%);
+}
+
+.closed-card h2 {
+  color: var(--green-dark);
+  font-family: "Mountains of Christmas", cursive;
+  font-size: clamp(1.9rem, 7.5vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+.notice-card .closed-text + .closed-text {
+  margin-top: 8px;
+}
+
+.notice-button {
+  margin-top: 22px;
+  padding: 12px 26px;
+  color: white;
+  font-size: 0.88rem;
+  font-weight: 700;
+  border: 2px solid #2f6a51;
+  border-radius: 99px;
+  background: var(--green);
+  box-shadow: 0 4px 0 var(--green-dark);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.notice-button:hover {
+  transform: translateY(-1px);
+}
+
+.notice-button:active {
+  box-shadow: 0 1px 0 var(--green-dark);
+  transform: translateY(3px);
+}
+
+.closed-form-note {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: 28px 14px 30px;
+  padding: 22px 20px;
+  color: var(--green-dark);
+  text-align: center;
+  border: 1.5px dashed rgba(31, 77, 58, 0.35);
+  border-radius: 20px;
+  background: rgba(31, 77, 58, 0.06);
+}
+
+.closed-form-note span {
+  font-size: 1.8rem;
+  line-height: 1;
+}
+
+.closed-form-note strong {
+  font-family: "Caveat", cursive;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.closed-form-note p {
+  max-width: 34ch;
+  color: #48564f;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+@media (min-width: 700px) {
+  .closed-form-note {
+    margin-inline: 42px;
+  }
+}
